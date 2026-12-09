@@ -82,8 +82,10 @@ SHOW node_id;
 Connection string for the application:
 
 ```
-postgresql://root@localhost:26257/defaultdb?sslmode=disable
+postgresql://root@localhost:26257/ticket_booking?sslmode=disable
 ```
+
+The `ticket_booking` database must be created first (see section 10).
 
 Keep it in a config or `.env` file, not hard-coded in the source.
 
@@ -151,6 +153,7 @@ Screenshots are in `docs/screenshots/`:
 - `06-admin-ui-node3-dead.png`: node 3 DEAD
 - `07-admin-ui-node3-live-again.png`: node 3 LIVE again
 - `08-haproxy-node3-up-again.png`: HAProxy backend 3/3 again
+- `09-node-status-recovered.png`: `cockroach node status` shows all 3 nodes available and live
 
 ## 8. Stop and clean up
 
@@ -171,3 +174,13 @@ docker compose down -v
 - The cluster runs in `--insecure` mode. This is acceptable for local development and the course project, but must not be used in production.
 - All 3 nodes run on one machine, so this demonstrates database-level fault tolerance, not machine-level fault tolerance.
 - `depends_on` in Compose only waits for containers to start, not for the nodes to be ready. If the `init` container fails on a slow machine, run `docker compose up -d` again.
+
+## 10. Application database
+
+Run these from the project root (PowerShell) after the cluster is up. `db/schema.sql` and `db/seed.sql` must exist in your branch.
+
+```powershell
+docker compose exec roach1 ./cockroach sql --insecure -e "CREATE DATABASE IF NOT EXISTS ticket_booking;"
+Get-Content db/schema.sql | docker compose exec -T roach1 ./cockroach sql --insecure --database=ticket_booking
+Get-Content db/seed.sql | docker compose exec -T roach1 ./cockroach sql --insecure --database=ticket_booking
+```
