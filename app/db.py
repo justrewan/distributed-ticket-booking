@@ -19,7 +19,7 @@ from psycopg_pool import ConnectionPool
 
 DSN = os.getenv(
     "DATABASE_URL",
-    "postgresql://root@localhost:26257/defaultdb?sslmode=disable",
+    "postgresql://root@localhost:26257/ticket_booking?sslmode=disable",
 )
 
 # Short max_lifetime and a health check make the pool drop connections to a
