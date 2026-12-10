@@ -1,0 +1,29 @@
+Node Failover Test Results
+
+Cluster:
+CockroachDB v23.1.28
+Number of Nodes: 3
+Load Balancer: HAProxy
+
+Before Failure:
+- All 3 nodes were running.
+- API health endpoint returned status ok, db true.
+
+During Failure:
+- Stopped roach1 using docker compose stop roach1.
+- roach1 became Exited (137).
+- roach2 and roach3 remained running.
+- API health endpoint continued returning status ok, db true.
+- GET /events continued returning event data successfully.
+
+After Recovery:
+- Restarted roach1 using docker compose start roach1.
+- All 3 nodes returned to Up status.
+
+Conclusion:
+The application continued serving health checks and read requests
+while one CockroachDB node was unavailable through the HAProxy setup.
+
+Note:
+This test verified read availability during node failure.
+Booking writes during node failure were not tested.

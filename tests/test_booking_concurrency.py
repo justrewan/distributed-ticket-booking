@@ -1,8 +1,6 @@
+
 # Real-schema concurrency tests (db/schema.sql must be loaded first).
-#
-# NOTE: book_seat() below is a TEST COPY of the booking logic, so these tests
-# do not depend on Member 3's api.py. Once the real booking function exists,
-# replace book_seat with it.
+
 import uuid
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -12,29 +10,8 @@ import pytest
 from app.reliability.failover import create_pool
 from app.reliability.idempotency import execute_idempotent
 from app.reliability.retry import stats
-
-
-class SeatUnavailable(Exception):
-    pass
-
-
-def book_seat(conn, user_id, event_id, seat_id):
-    # Only an AVAILABLE seat can be taken; the partial unique index
-    # one_confirmed_booking_per_seat is the second line of defence.
-    got = conn.execute(
-        """UPDATE seats SET status = 'BOOKED'
-           WHERE seat_id = %s AND event_id = %s AND status = 'AVAILABLE'
-           RETURNING seat_id""",
-        (seat_id, event_id),
-    ).fetchone()
-    if got is None:
-        raise SeatUnavailable()
-    b = conn.execute(
-        """INSERT INTO bookings (user_id, event_id, seat_id, status)
-           VALUES (%s, %s, %s, 'CONFIRMED') RETURNING booking_id""",
-        (user_id, event_id, seat_id),
-    ).fetchone()
-    return {"booking_id": str(b[0]), "seat_id": str(seat_id)}
+from app.services import booking_service
+from app.services.errors import SeatUnavailable
 
 
 @pytest.fixture(scope="module")
@@ -49,7 +26,11 @@ def make_users(pool, n):
     with pool.connection() as c:
         for i in range(n):
             users.append(c.execute(
-                "INSERT INTO users (full_name, email) VALUES (%s, %s) RETURNING user_id",
+                """
+                INSERT INTO users (full_name, email)
+                VALUES (%s, %s)
+                RETURNING user_id
+                """,
                 (f"Load user {i}", f"{uuid.uuid4().hex}@example.com"),
             ).fetchone()[0])
     return users
@@ -58,30 +39,54 @@ def make_users(pool, n):
 def make_event_with_seats(pool, n_seats):
     with pool.connection() as c:
         event_id = c.execute(
-            """INSERT INTO events (title, event_date, venue)
-               VALUES (%s, now() + interval '30 days', %s) RETURNING event_id""",
+            """
+            INSERT INTO events (title, event_date, venue)
+            VALUES (%s, now() + interval '30 days', %s)
+            RETURNING event_id
+            """,
             ("Concurrency test", "Test hall"),
         ).fetchone()[0]
+
         seat_ids = [
             c.execute(
-                "INSERT INTO seats (event_id, seat_number) VALUES (%s, %s) RETURNING seat_id",
+                """
+                INSERT INTO seats (event_id, seat_number)
+                VALUES (%s, %s)
+                RETURNING seat_id
+                """,
                 (event_id, f"T{n}"),
             ).fetchone()[0]
             for n in range(1, n_seats + 1)
         ]
+
     return event_id, seat_ids
 
 
 def try_book(pool, user_id, event_id, seat_id, key=None):
     key = key or str(uuid.uuid4())
-    payload = {"event_id": str(event_id), "seat_id": str(seat_id)}
+
+    # Match the actual API request body.
+    payload = {
+        "user_id": str(user_id),
+        "seat_id": str(seat_id),
+    }
+
     try:
         execute_idempotent(
-            pool, user_id, key, payload,
-            lambda conn: book_seat(conn, user_id, event_id, seat_id),
+            pool,
+            user_id,
+            key,
+            payload,
+            lambda conn: booking_service.create_booking(
+                conn,
+                user_id,
+                seat_id,
+                key,
+            ),
             max_retries=15,
         )
         return "booked"
+
     except SeatUnavailable:
         return "taken"
 
@@ -91,15 +96,30 @@ def test_20_users_same_seat_only_one_wins(pool):
     event_id, (seat_id,) = make_event_with_seats(pool, 1)
 
     with ThreadPoolExecutor(20) as ex:
-        results = Counter(ex.map(lambda u: try_book(pool, u, event_id, seat_id), users))
+        results = Counter(
+            ex.map(
+                lambda u: try_book(pool, u, event_id, seat_id),
+                users,
+            )
+        )
 
     with pool.connection() as c:
         confirmed = c.execute(
-            "SELECT count(*) FROM bookings WHERE seat_id = %s AND status = 'CONFIRMED'",
-            (seat_id,)).fetchone()[0]
-        status = c.execute("SELECT status FROM seats WHERE seat_id = %s", (seat_id,)).fetchone()[0]
+            """
+            SELECT count(*)
+            FROM bookings
+            WHERE seat_id = %s AND status = 'CONFIRMED'
+            """,
+            (seat_id,),
+        ).fetchone()[0]
+
+        status = c.execute(
+            "SELECT status FROM seats WHERE seat_id = %s",
+            (seat_id,),
+        ).fetchone()[0]
 
     print("results:", dict(results), "| retry stats:", stats.as_dict())
+
     assert results["booked"] == 1
     assert results["taken"] == 19
     assert confirmed == 1
@@ -109,13 +129,26 @@ def test_20_users_same_seat_only_one_wins(pool):
 def test_same_request_retried_10_times_books_once(pool):
     (user_id,) = make_users(pool, 1)
     event_id, (seat_id,) = make_event_with_seats(pool, 1)
+
     key = str(uuid.uuid4())
-    payload = {"event_id": str(event_id), "seat_id": str(seat_id)}
+
+    payload = {
+        "user_id": str(user_id),
+        "seat_id": str(seat_id),
+    }
 
     def attempt(_):
         return execute_idempotent(
-            pool, user_id, key, payload,
-            lambda conn: book_seat(conn, user_id, event_id, seat_id),
+            pool,
+            user_id,
+            key,
+            payload,
+            lambda conn: booking_service.create_booking(
+                conn,
+                user_id,
+                seat_id,
+                key,
+            ),
             max_retries=15,
         )
 
@@ -124,12 +157,25 @@ def test_same_request_retried_10_times_books_once(pool):
 
     with pool.connection() as c:
         confirmed = c.execute(
-            "SELECT count(*) FROM bookings WHERE seat_id = %s AND status = 'CONFIRMED'",
-            (seat_id,)).fetchone()[0]
+            """
+            SELECT count(*)
+            FROM bookings
+            WHERE seat_id = %s AND status = 'CONFIRMED'
+            """,
+            (seat_id,),
+        ).fetchone()[0]
 
     print("retry stats:", stats.as_dict())
-    assert len({r["response"]["booking_id"] for r in results}) == 1
-    assert sum(1 for r in results if r["replayed"] is False) == 1
+
+    assert len({
+        str(r["response"]["booking_id"])
+        for r in results
+    }) == 1
+
+    assert sum(
+        1 for r in results if r["replayed"] is False
+    ) == 1
+
     assert confirmed == 1
 
 
@@ -138,16 +184,31 @@ def test_20_users_5_seats_no_double_booking(pool):
     event_id, seat_ids = make_event_with_seats(pool, 5)
 
     with ThreadPoolExecutor(20) as ex:
-        results = Counter(ex.map(
-            lambda i: try_book(pool, users[i], event_id, seat_ids[i % 5]), range(20)))
+        results = Counter(
+            ex.map(
+                lambda i: try_book(
+                    pool,
+                    users[i],
+                    event_id,
+                    seat_ids[i % 5],
+                ),
+                range(20),
+            )
+        )
 
     with pool.connection() as c:
         rows = c.execute(
-            """SELECT seat_id, count(*) FROM bookings
-               WHERE event_id = %s AND status = 'CONFIRMED' GROUP BY seat_id""",
-            (event_id,)).fetchall()
+            """
+            SELECT seat_id, count(*)
+            FROM bookings
+            WHERE event_id = %s AND status = 'CONFIRMED'
+            GROUP BY seat_id
+            """,
+            (event_id,),
+        ).fetchall()
 
     print("results:", dict(results), "| retry stats:", stats.as_dict())
+
     assert results["booked"] == 5
     assert results["taken"] == 15
     assert len(rows) == 5

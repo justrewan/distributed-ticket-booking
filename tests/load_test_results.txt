@@ -1,0 +1,32 @@
+GET /events - Load Test Results
+
+Test 1:
+Requests: 100
+Concurrent Workers: 20
+Successful: 100
+Failed: 0
+Throughput: 191.38 req/sec
+Average Response Time: 91.51 ms
+Max Response Time: 244.06 ms
+
+Test 2:
+Requests: 100
+Concurrent Workers: 20
+Successful: 100
+Failed: 0
+Throughput: 228.81 req/sec
+Average Response Time: 78.95 ms
+Max Response Time: 104.55 ms
+
+Test 3:
+Requests: 500
+Concurrent Workers: 50
+Successful: 500
+Failed: 0
+Throughput: 245.62 req/sec
+Average Response Time: 180.61 ms
+Max Response Time: 425.76 ms
+
+Note:
+These are HTTP GET read-only load tests.
+They do not represent POST booking write throughput.

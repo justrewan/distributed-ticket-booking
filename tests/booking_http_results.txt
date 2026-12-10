@@ -1,0 +1,31 @@
+Concurrent HTTP Booking Test Results
+
+Endpoint:
+POST /bookings
+
+Event ID:
+aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
+
+Seat:
+A5
+
+Concurrent Requests:
+5
+
+Results:
+Successful Bookings: 1
+Conflicting Requests: 4
+Total Execution Time: 3.016 seconds
+
+Successful Booking ID:
+b6e8a72c-4719-4a63-a286-007069d1396f
+
+Verification:
+- Seat A5 status: BOOKED
+- Seats A6-A9 status: AVAILABLE
+
+Conclusion:
+Only one request successfully booked seat A5.
+The remaining four requests were rejected because the seat
+was already booked.
+No double booking occurred.
