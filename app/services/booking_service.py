@@ -4,13 +4,13 @@ HOW WE PREVENT DOUBLE BOOKING
 -----------------------------
 The seat is claimed with ONE atomic statement:
 
-    UPDATE seats SET status='booked' WHERE seat_id=? AND status='available'
+    UPDATE seats SET status='BOOKED' WHERE seat_id=? AND status='AVAILABLE'
 
 If two users try the same seat at the same moment, CockroachDB (SERIALIZABLE
 isolation) lets only one of them win. The loser either updates 0 rows
 (-> SeatUnavailable / HTTP 409) or gets a serialization error, which
 db.run_transaction() retries automatically; on the retry the seat is already
-'booked', so the loser gets SeatUnavailable.
+'BOOKED', so the loser gets SeatUnavailable.
 
 TEAM NOTE (Member 4): idempotency is NOT implemented here. Wrap or extend
 create_booking() with the idempotency_keys logic; the `idempotency_key`
@@ -19,7 +19,7 @@ argument is already passed down from the API for that purpose.
 from ._sql import fetchall, fetchone
 from .errors import BookingNotActive, NotFound, SeatUnavailable
 
-_BOOKING_COLUMNS = "booking_id, user_id, event_id, seat_id, status, created_at"
+_BOOKING_COLUMNS = "booking_id, user_id, event_id, seat_id, status, created_at, cancelled_at"
 
 
 def create_booking(conn, user_id, seat_id, idempotency_key=None):
@@ -30,8 +30,8 @@ def create_booking(conn, user_id, seat_id, idempotency_key=None):
     # 2) claim the seat atomically (this is the anti-double-booking step)
     seat = fetchone(
         conn,
-        "UPDATE seats SET status = 'booked' "
-        "WHERE seat_id = %s AND status = 'available' "
+        "UPDATE seats SET status = 'BOOKED' "
+        "WHERE seat_id = %s AND status = 'AVAILABLE' "
         "RETURNING seat_id, event_id",
         (seat_id,),
     )
@@ -45,7 +45,7 @@ def create_booking(conn, user_id, seat_id, idempotency_key=None):
     return fetchone(
         conn,
         f"INSERT INTO bookings (user_id, event_id, seat_id, status) "
-        f"VALUES (%s, %s, %s, 'confirmed') RETURNING {_BOOKING_COLUMNS}",
+        f"VALUES (%s, %s, %s, 'CONFIRMED') RETURNING {_BOOKING_COLUMNS}",
         (user_id, seat["event_id"], seat["seat_id"]),
     )
 
@@ -75,8 +75,8 @@ def list_user_bookings(conn, user_id):
 def cancel_booking(conn, booking_id):
     booking = fetchone(
         conn,
-        f"UPDATE bookings SET status = 'cancelled' "
-        f"WHERE booking_id = %s AND status = 'confirmed' "
+        f"UPDATE bookings SET status = 'CANCELLED', cancelled_at = now() "
+        f"WHERE booking_id = %s AND status = 'CONFIRMED' "
         f"RETURNING {_BOOKING_COLUMNS}",
         (booking_id,),
     )
@@ -87,7 +87,7 @@ def cancel_booking(conn, booking_id):
 
     # free the seat again
     conn.execute(
-        "UPDATE seats SET status = 'available' WHERE seat_id = %s",
+        "UPDATE seats SET status = 'AVAILABLE' WHERE seat_id = %s",
         (booking["seat_id"],),
     )
     return booking

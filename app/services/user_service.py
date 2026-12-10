@@ -9,8 +9,8 @@ def create_user(conn, name, email):
     try:
         return fetchone(
             conn,
-            "INSERT INTO users (name, email) VALUES (%s, %s) "
-            "RETURNING user_id, name, email",
+            "INSERT INTO users (full_name, email) VALUES (%s, %s) "
+            "RETURNING user_id, full_name AS name, email",
             (name, email),
         )
     except errors.UniqueViolation:
@@ -20,7 +20,7 @@ def create_user(conn, name, email):
 def get_user(conn, user_id):
     user = fetchone(
         conn,
-        "SELECT user_id, name, email FROM users WHERE user_id = %s",
+        "SELECT user_id, full_name AS name, email FROM users WHERE user_id = %s",
         (user_id,),
     )
     if user is None:

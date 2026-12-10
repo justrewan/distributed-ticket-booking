@@ -16,7 +16,7 @@ def create_event(conn, title, event_date, venue, seat_count=0):
         # Creates seats numbered '1' .. 'seat_count', all available.
         conn.execute(
             "INSERT INTO seats (event_id, seat_number, status) "
-            "SELECT %s, g::TEXT, 'available' FROM generate_series(1, %s) AS g",
+            "SELECT %s, g::TEXT, 'AVAILABLE' FROM generate_series(1, %s) AS g",
             (event["event_id"], seat_count),
         )
     return event
@@ -48,7 +48,7 @@ def add_seats(conn, event_id, seat_numbers):
         for number in seat_numbers:
             conn.execute(
                 "INSERT INTO seats (event_id, seat_number, status) "
-                "VALUES (%s, %s, 'available')",
+                "VALUES (%s, %s, 'AVAILABLE')",
                 (event_id, number),
             )
     except errors.UniqueViolation:
@@ -63,7 +63,7 @@ def list_seats(conn, event_id, status=None):
             conn,
             "SELECT seat_id, event_id, seat_number, status FROM seats "
             "WHERE event_id = %s AND status = %s ORDER BY seat_number",
-            (event_id, status),
+            (event_id, status.upper()),
         )
     return fetchall(
         conn,
