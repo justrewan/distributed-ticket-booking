@@ -195,6 +195,10 @@ def create_booking(
 ):
     payload = body.model_dump(mode="json")
 
+    # Check the user first: the idempotency key row has a foreign key to
+    # users, so an unknown user would otherwise fail as a DB error.
+    db.run_transaction(lambda c: user_service.get_user(c, body.user_id))
+
     result = execute_idempotent(
         db.pool,
         body.user_id,
