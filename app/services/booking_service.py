@@ -17,7 +17,7 @@ create_booking() with the idempotency_keys logic; the `idempotency_key`
 argument is already passed down from the API for that purpose.
 """
 from ._sql import fetchall, fetchone
-from .errors import BookingNotActive, NotFound, SeatUnavailable
+from .errors import NotFound, SeatUnavailable
 
 _BOOKING_COLUMNS = "booking_id, user_id, event_id, seat_id, status, created_at, cancelled_at"
 
@@ -81,9 +81,9 @@ def cancel_booking(conn, booking_id):
         (booking_id,),
     )
     if booking is None:
-        if fetchone(conn, "SELECT 1 AS ok FROM bookings WHERE booking_id = %s", (booking_id,)) is None:
-            raise NotFound("booking not found")
-        raise BookingNotActive("booking is already cancelled")
+        # Already cancelled: return it as-is, so a repeated or retried
+        # cancel is harmless (idempotent) instead of a 409.
+        return get_booking(conn, booking_id)
 
     # free the seat again
     conn.execute(

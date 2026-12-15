@@ -27,7 +27,3 @@ class SeatUnavailable(Conflict):
 
 class AlreadyExists(Conflict):
     """Duplicate unique value (e.g. e-mail already registered)."""
-
-
-class BookingNotActive(Conflict):
-    """Booking was already cancelled."""
