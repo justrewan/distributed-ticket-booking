@@ -22,7 +22,7 @@ Concurrent booking tests were performed to verify that multiple users attempting
 
 Serialization retries were triggered during concurrent transactions, and no transaction gave up.
 
-Evidence: `../tests/concurrency_results.txt`
+Evidence: `results/concurrency_results.txt`
 
 ## 2. Idempotency Tests
 
@@ -36,7 +36,7 @@ Five tests were performed to verify reliable request handling.
 
 **Result:** 5 out of 5 tests passed.
 
-Evidence: `../tests/idempotency_results.txt`
+Evidence: `results/idempotency_results.txt`
 
 ## 3. Transaction Retry Tests
 
@@ -48,7 +48,7 @@ Three unit tests verified the retry mechanism:
 
 **Result:** 3 out of 3 tests passed.
 
-Evidence: `../tests/retry_results.txt`
+Evidence: `results/retry_results.txt`
 
 ## 4. Node Failure and Recovery Test
 
@@ -66,7 +66,7 @@ The three-node CockroachDB cluster was tested by stopping one node while the app
 
 **Result:** The application continued serving health checks and read requests during the tested node failure.
 
-Evidence: `../tests/failover_results.txt`
+Evidence: `results/failover_results.txt`
 
 ### Writes During Node Failure
 
@@ -78,7 +78,7 @@ Two more runs took roach3 down while writes were running: one with `docker compo
 - 500 HTTP requests (including `POST /bookings`) sent to the API while roach3 was down all succeeded, in both runs.
 - roach3 rejoined automatically after it was started again.
 
-Evidence: `../tests/failover_write_results.txt`
+Evidence: `results/failover_write_results.txt`
 
 ## 5. HTTP Load Testing
 
@@ -98,7 +98,7 @@ The GET /events endpoint was tested using concurrent HTTP requests.
 
 **Note:** These are read-only HTTP load tests and do not represent booking write throughput.
 
-Evidence: `../tests/load_test_results.txt`
+Evidence: `results/load_test_results.txt`
 
 ### Mixed Read/Write Load Test
 
@@ -115,7 +115,7 @@ Evidence: `../tests/load_test_results.txt`
 
 **Result:** All requests succeeded, and all three nodes handled a similar share of the SQL queries.
 
-Evidence: `../tests/load_test_mixed_results.txt`
+Evidence: `results/load_test_mixed_results.txt`
 
 ## 6. Concurrent HTTP Booking Test
 
@@ -132,7 +132,7 @@ The seat status was verified as BOOKED after the test, while seats A6–A9 remai
 
 **Result:** Only one request successfully booked the seat. No double booking occurred.
 
-Evidence: `../tests/booking_http_results.txt`
+Evidence: `results/booking_http_results.txt`
 
 ## 7. Cluster Monitoring
 
@@ -155,14 +155,14 @@ The HAProxy session counters were relatively close across the three nodes during
 
 Automated test results:
 
-- `tests/concurrency_results.txt`
-- `tests/idempotency_results.txt`
-- `tests/retry_results.txt`
-- `tests/load_test_results.txt`
-- `tests/failover_results.txt`
-- `tests/failover_write_results.txt`
-- `tests/load_test_mixed_results.txt`
-- `tests/booking_http_results.txt`
+- `docs/results/concurrency_results.txt`
+- `docs/results/idempotency_results.txt`
+- `docs/results/retry_results.txt`
+- `docs/results/load_test_results.txt`
+- `docs/results/failover_results.txt`
+- `docs/results/failover_write_results.txt`
+- `docs/results/load_test_mixed_results.txt`
+- `docs/results/booking_http_results.txt`
 
 Cluster screenshots:
 

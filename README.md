@@ -209,7 +209,7 @@ The system was tested by killing one database node (`docker compose kill`, like 
 
 The application continued handling both reads and booking writes through the remaining nodes. When the node behind one of the app's connections died, the connection pool replaced it through HAProxy. In the graceful-stop run, a write whose outcome was unknown was retried without creating a duplicate (thanks to the idempotency key). The node was restarted and rejoined the cluster.
 
-Evidence: `tests/failover_results.txt` (reads) and `tests/failover_write_results.txt` (writes).
+Evidence: `docs/results/failover_results.txt` (reads) and `docs/results/failover_write_results.txt` (writes).
 
 ## 9. Testing and Performance
 
@@ -246,7 +246,7 @@ Mixed read/write load test (`tests/load_test.py`): about 70% reads and 30% `POST
 | 1000 | 50 | 1000 | 167.3 req/sec | 33.9% / 35.6% / 30.5% |
 | 3000 | 100 | 3000 | 111.8 req/sec | 33.1% / 34.9% / 32.0% |
 
-All three nodes handled a similar share of the queries. Serialization retries happened under concurrent writes and all succeeded (0 gave up). Evidence: `tests/load_test_mixed_results.txt`.
+All three nodes handled a similar share of the queries. Serialization retries happened under concurrent writes and all succeeded (0 gave up). Evidence: `docs/results/load_test_mixed_results.txt`.
 
 Earlier read-only `GET /events` load tests:
 
@@ -300,6 +300,7 @@ distributed-ticket-booking/
 ├── docs/
 │   ├── cluster-setup.md
 │   ├── testing-report.md
+│   ├── results/                recorded test output
 │   └── screenshots/
 │
 ├── haproxy/
@@ -311,8 +312,7 @@ distributed-ticket-booking/
 │   ├── test_idempotency.py
 │   ├── test_retry.py
 │   ├── load_test.py
-│   ├── failover_demo.py
-│   └── *_results.txt           recorded test output
+│   └── failover_demo.py
 │
 └── docker-compose.yml
 ```
