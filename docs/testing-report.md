@@ -109,9 +109,9 @@ Evidence: `../tests/load_test_results.txt`
 | Requests | 1000 | 3000 |
 | Concurrent Workers | 50 | 100 |
 | Successful | 1000 | 3000 |
-| Throughput (req/sec) | 196.7 | 122.1 |
-| SQL queries on node 1 / 2 / 3 | 34.1% / 35.8% / 30.1% | 34.3% / 36.0% / 29.8% |
-| Serialization retries (all succeeded) | 65 | 164 |
+| Throughput (req/sec) | 167.3 | 111.8 |
+| SQL queries on node 1 / 2 / 3 | 33.9% / 35.6% / 30.5% | 33.1% / 34.9% / 32.0% |
+| Serialization retries (all succeeded) | 100 | 357 |
 
 **Result:** All requests succeeded, and all three nodes handled a similar share of the SQL queries.
 

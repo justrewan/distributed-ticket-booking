@@ -243,8 +243,8 @@ Mixed read/write load test (`tests/load_test.py`): about 70% reads and 30% `POST
 
 | Requests | Concurrent Workers | Successful Requests | Throughput | SQL queries per node (1 / 2 / 3) |
 |---:|---:|---:|---:|---|
-| 1000 | 50 | 1000 | 196.7 req/sec | 34.1% / 35.8% / 30.1% |
-| 3000 | 100 | 3000 | 122.1 req/sec | 34.3% / 36.0% / 29.8% |
+| 1000 | 50 | 1000 | 167.3 req/sec | 33.9% / 35.6% / 30.5% |
+| 3000 | 100 | 3000 | 111.8 req/sec | 33.1% / 34.9% / 32.0% |
 
 All three nodes handled a similar share of the queries. Serialization retries happened under concurrent writes and all succeeded (0 gave up). Evidence: `tests/load_test_mixed_results.txt`.
 
