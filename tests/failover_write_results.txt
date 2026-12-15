@@ -1,0 +1,112 @@
+Node Failure Test Results: Writes While a Node Is Down
+
+Cluster: 3 CockroachDB v23.1.28 nodes behind HAProxy (roachN = node N)
+Date: 2026-12-15
+
+What ran at the same time:
+1. tests/failover_demo.py: one idempotent write every 0.5 s through the
+   reliability layer (execute_idempotent + retry + connection pool).
+2. tests/load_test.py: 500 HTTP requests (part of them POST /bookings) sent
+   to the API while the node was down.
+
+Two runs were made. Run 1 kills the node with SIGKILL, like a crash.
+Run 2 (earlier) used a graceful stop, and is kept because it is the run
+where a write's outcome was unknown.
+
+
+=== Run 1: hard kill (docker compose kill) ===
+
+Timeline
+- 21:29:08  API and demo start; the demo's connections go through node 1
+            and node 3
+- 21:29:18  docker compose kill roach3  (a node the demo is connected to)
+- 21:29:19  roach3 container exited with code 137 (killed, no shutdown)
+- 21:29:19  the next write that would have used node 3 goes to node 2
+- 21:29:26  HAProxy marks roach3 DOWN
+- 21:29:27  API load test starts; it runs on nodes 1 and 2 only
+- 21:29:36  API load test ends
+- 21:29:56  docker compose start roach3
+- 21:29:58  HAProxy marks roach3 UP again
+- 21:31:38  demo ends; all 3 nodes live
+
+Demo output around the failure:
+21:29:16 #15   OK    node 3       23 ms
+21:29:16 #16   OK    node 1       19 ms
+21:29:17 #17   OK    node 3       21 ms
+21:29:17 #18   OK    node 1       17 ms
+21:29:18 #19   OK    node 3       24 ms
+21:29:18 #20   OK    node 1       23 ms
+21:29:19 #21   OK    node 1       23 ms
+21:29:19 #22   OK    node 2       29 ms
+21:29:20 #23   OK    node 1       17 ms
+21:29:20 #24   OK    node 2       24 ms
+
+Demo summary:
+21:31:38 requests ok=287  failed=0
+21:31:38 rows in DB=287  distinct seq=287  (no duplicates if equal)
+21:31:38 retry stats: {'serialization_retries': 0, 'connection_retries': 0, 'gave_up': 0}
+Writes per gateway node: node 1 = 144, node 2 = 133, node 3 = 10
+Slowest write: 63 ms
+
+No write needed a retry: the kill happened between two writes, and the
+pool checks each connection before handing it out, so the dead one was
+dropped and replaced through HAProxy before any write used it.
+
+API load test while roach3 was down:
+
+Requests: 500  (reads 345, booking writes 155)  workers: 20
+Elapsed: 3.80 s   Throughput: 131.4 req/s
+ read latency ms: avg 89.5  p95 140.0  max 3800.6
+write latency ms: avg 85.5  p95 107.8  max 130.9
+Status codes: {('read', 200): 345, ('write', 201): 155}
+Retries during run: {'serialization_retries': 17, 'connection_retries': 0, 'gave_up': 0}
+Per node (SQL queries handled during the run, open SQL connections, leaseholders):
+  nodes reachable: [1, 2] of 3
+  node 1:   1376 queries (47.5%)   connections 11   leaseholders 28
+  node 2:   1519 queries (52.5%)   connections 11   leaseholders 27
+
+
+=== Run 2: graceful stop (docker compose stop) ===
+
+Timeline
+- 19:04:24  demo starts; its pool connections go through node 1 and node 3
+- 19:04:34  docker compose stop roach3  (a node the demo is connected to)
+- 19:04:35  the dead connection is dropped; new connections go to node 2
+- 19:04:38  write #27 starts, shortly after node 3 went down
+- 19:04:42  API load test starts; it runs on nodes 1 and 2 only
+- 19:04:45  write #27 gets StatementCompletionUnknown (CockroachDB cannot
+            say whether it committed). The retry helper sends it again,
+            and the idempotency key makes sure it is stored only once.
+- 19:05:15  docker compose start roach3
+- 19:05:25  HAProxy marks roach3 UP again
+- 19:06:54  demo ends; all 3 nodes live
+
+Demo output around the failure:
+19:04:36 #23   OK    node 2       51 ms
+19:04:36 #24   OK    node 1       22 ms
+19:04:37 #25   OK    node 2       35 ms
+19:04:37 #26   OK    node 1       43 ms
+2026-12-15 19:04:45,035  retry #1 (connection_retries): StatementCompletionUnknown -> sleeping 0.020s
+19:04:45 #27   OK    node 2     6975 ms
+19:04:45 #28   OK    node 2       32 ms
+19:04:46 #29   OK    node 1       19 ms
+
+Demo summary:
+19:06:54 requests ok=271  failed=0
+19:06:54 rows in DB=271  distinct seq=271  (no duplicates if equal)
+19:06:54 retry stats: {'serialization_retries': 0, 'connection_retries': 1, 'gave_up': 0}
+Writes per gateway node: node 1 = 136, node 2 = 125, node 3 = 10
+
+API load test while roach3 was down: 500 of 500 requests succeeded
+(249 reads, 251 booking writes), on nodes 1 and 2 only.
+
+
+Conclusion:
+- The app kept writing while one of the three nodes was down, both after a
+  crash (run 1: 287 of 287 demo writes, 500 of 500 API requests) and after
+  a graceful stop (run 2: 271 of 271, 500 of 500).
+- When the node behind one of the app's connections died, the pool replaced
+  the connection through HAProxy (connection failover).
+- In run 2, one write had an unknown outcome. It was retried, and the
+  idempotency key prevented a duplicate (rows in DB = distinct seq = 271).
+- In both runs the node rejoined automatically after restart.
