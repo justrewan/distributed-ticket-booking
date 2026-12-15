@@ -29,6 +29,17 @@ pool = ConnectionPool(
     max_lifetime=60,
     check=ConnectionPool.check_connection,
     open=False,
+    # Same failover settings as reliability/failover.py: give up quickly on
+    # a dead node and detect half-open connections, so retries move on.
+    timeout=10,
+    reconnect_timeout=30,
+    kwargs={
+        "connect_timeout": 5,
+        "keepalives": 1,
+        "keepalives_idle": 10,
+        "keepalives_interval": 5,
+        "keepalives_count": 3,
+    },
 )
 
 
