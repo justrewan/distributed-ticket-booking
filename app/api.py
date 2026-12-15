@@ -219,7 +219,6 @@ def create_booking(
             conn,
             body.user_id,
             body.seat_id,
-            idempotency_key,
         ),
     )
 

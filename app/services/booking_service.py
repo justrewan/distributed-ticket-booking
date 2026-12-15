@@ -9,12 +9,11 @@ The seat is claimed with ONE atomic statement:
 If two users try the same seat at the same moment, CockroachDB (SERIALIZABLE
 isolation) lets only one of them win. The loser either updates 0 rows
 (-> SeatUnavailable / HTTP 409) or gets a serialization error, which
-db.run_transaction() retries automatically; on the retry the seat is already
-'BOOKED', so the loser gets SeatUnavailable.
+the retry helper (reliability/retry.py) retries automatically; on the retry
+the seat is already 'BOOKED', so the loser gets SeatUnavailable.
 
-TEAM NOTE (Member 4): idempotency is NOT implemented here. Wrap or extend
-create_booking() with the idempotency_keys logic; the `idempotency_key`
-argument is already passed down from the API for that purpose.
+Idempotency (the Idempotency-Key header) wraps create_booking() in
+reliability/idempotency.py.
 """
 from ._sql import fetchall, fetchone
 from .errors import NotFound, SeatUnavailable
@@ -22,7 +21,7 @@ from .errors import NotFound, SeatUnavailable
 _BOOKING_COLUMNS = "booking_id, user_id, event_id, seat_id, status, created_at, cancelled_at"
 
 
-def create_booking(conn, user_id, seat_id, idempotency_key=None):
+def create_booking(conn, user_id, seat_id):
     # 1) the user must exist
     if fetchone(conn, "SELECT 1 AS ok FROM users WHERE user_id = %s", (user_id,)) is None:
         raise NotFound("user not found")

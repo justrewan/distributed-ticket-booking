@@ -81,7 +81,6 @@ def try_book(pool, user_id, event_id, seat_id, key=None):
                 conn,
                 user_id,
                 seat_id,
-                key,
             ),
             max_retries=15,
         )
@@ -147,7 +146,6 @@ def test_same_request_retried_10_times_books_once(pool):
                 conn,
                 user_id,
                 seat_id,
-                key,
             ),
             max_retries=15,
         )

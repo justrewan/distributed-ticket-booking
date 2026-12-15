@@ -1,13 +1,12 @@
 """
-Database access helpers for the chat project.
+Database access for the ticket booking API.
 
-Provided to students:
-  - a connection pool that points at HAProxy (so node failures are survivable)
-  - run_transaction(): retries on serialization conflicts and dropped connections
+  - pool: a connection pool that points at HAProxy, so node failures are
+    survivable.
+  - run_transaction(): runs a function in one transaction and retries on
+    serialization conflicts and dropped connections (reliability/retry.py).
 
-NOT provided (your job): idempotent writes. If a retry happens after an
-ambiguous failure, your INSERT must not create a duplicate message.
-Hint: client-generated message IDs + ON CONFLICT DO NOTHING.
+Idempotent booking requests are handled in reliability/idempotency.py.
 """
 import os
 

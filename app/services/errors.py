@@ -1,7 +1,7 @@
 """Business errors. The API layer turns each one into an HTTP status code.
 
-These are NOT in db.RETRYABLE, so run_transaction() will not retry them:
-it rolls the transaction back and re-raises them immediately.
+The retry helper (reliability/retry.py) does not retry these: it rolls the
+transaction back and re-raises them immediately.
 """
 
 
