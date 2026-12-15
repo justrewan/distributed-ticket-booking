@@ -50,6 +50,17 @@ async def app_error_handler(request: Request, exc: AppError):
     )
 
 
+@app.exception_handler(psycopg.errors.IntegrityError)
+async def integrity_error_handler(request: Request, exc: psycopg.errors.IntegrityError):
+    # Constraint violations are bad requests, not outages.
+    if isinstance(exc, (psycopg.errors.CheckViolation, psycopg.errors.NotNullViolation)):
+        return JSONResponse(status_code=422, content={"error": "invalid data"})
+    return JSONResponse(
+        status_code=409,
+        content={"error": "request conflicts with existing data"},
+    )
+
+
 @app.exception_handler(psycopg.Error)
 async def db_error_handler(request: Request, exc: psycopg.Error):
     return JSONResponse(
