@@ -1,0 +1,40 @@
+Mixed Read/Write Load Test Results
+
+Script: tests/load_test.py
+Cluster: 3 CockroachDB v23.1.28 nodes behind HAProxy
+Workload: about 70% reads (GET /events, GET /events/{id}/seats),
+          about 30% booking writes (POST /bookings, one seat each)
+
+Test 1: python tests/load_test.py --requests 1000 --workers 50
+
+Requests: 1000  (reads 701, booking writes 299)  workers: 50
+Elapsed: 5.08 s   Throughput: 196.7 req/s
+ read latency ms: avg 240.2  p95 448.1  max 1098.8
+write latency ms: avg 258.0  p95 342.2  max 395.8
+Status codes: {('write', 201): 299, ('read', 200): 701}
+Retries during run: {'serialization_retries': 65, 'connection_retries': 0, 'gave_up': 0}
+Per node (SQL queries handled during the run, open SQL connections, leaseholders):
+  node 1:   1919 queries (34.1%)   connections 7   leaseholders 28
+  node 2:   2016 queries (35.8%)   connections 7   leaseholders 24
+  node 3:   1694 queries (30.1%)   connections 6   leaseholders 20
+
+Test 2: python tests/load_test.py --requests 3000 --workers 100
+
+Requests: 3000  (reads 2088, booking writes 912)  workers: 100
+Elapsed: 24.57 s   Throughput: 122.1 req/s
+ read latency ms: avg 799.5  p95 1073.8  max 1803.1
+write latency ms: avg 811.9  p95 1044.9  max 1176.3
+Status codes: {('write', 201): 912, ('read', 200): 2088}
+Retries during run: {'serialization_retries': 164, 'connection_retries': 0, 'gave_up': 0}
+Per node (SQL queries handled during the run, open SQL connections, leaseholders):
+  node 1:   5832 queries (34.3%)   connections 7   leaseholders 28
+  node 2:   6121 queries (36.0%)   connections 7   leaseholders 24
+  node 3:   5073 queries (29.8%)   connections 6   leaseholders 20
+
+Notes:
+- All requests succeeded in both runs (0 failed, 0 gave up).
+- Serialization retries happened under concurrent writes and were all
+  retried successfully by the retry helper.
+- SQL queries were spread across all three nodes (about 30-36% each).
+- Throughput was lower at 100 workers than at 50; the API pool has 20
+  connections, which may be the limit (not measured).
