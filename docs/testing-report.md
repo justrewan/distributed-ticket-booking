@@ -164,7 +164,7 @@ Automated test results:
 - `docs/results/load_test_mixed_results.txt`
 - `docs/results/booking_http_results.txt`
 
-Cluster screenshots:
+Cluster screenshots (from the cluster test on Dec 6, which stopped roach3; see `cluster-setup.md` for its timeline):
 
 - `docs/screenshots/01-admin-ui-3-nodes-live.png`
 - `docs/screenshots/02-haproxy-3-servers-up.png`
