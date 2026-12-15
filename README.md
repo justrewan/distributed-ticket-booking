@@ -227,7 +227,7 @@ Automated tests were implemented using Pytest.
 
 ### Idempotency Tests
 
-The idempotency test suite verified duplicate request handling, key reuse with different request bodies, and required-key validation.
+The idempotency test suite verified duplicate request handling, key reuse with a different request body, separate keys and users, and ten parallel requests with one key.
 
 **Result:** 5 tests passed.
 
@@ -236,6 +236,12 @@ The idempotency test suite verified duplicate request handling, key reuse with d
 The retry test suite verified retry behavior after serialization failures, maximum retry handling, and non-retryable errors.
 
 **Result:** 3 tests passed.
+
+### API Tests
+
+`tests/test_api.py` runs the API in-process and checks: 404 for a booking by an unknown user, 200 for a repeated cancel, a late repeated cancel not freeing a re-booked seat, 404 for an unknown booking, and 422 for a blank name.
+
+**Result:** 5 tests passed.
 
 ### Load Testing
 

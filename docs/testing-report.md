@@ -50,6 +50,18 @@ Three unit tests verified the retry mechanism:
 
 Evidence: `results/retry_results.txt`
 
+### API Error Handling Tests
+
+Five tests in `tests/test_api.py` run the API in-process:
+
+- A booking by an unknown user returns 404.
+- Cancelling a booking twice returns 200 both times.
+- A late repeated cancel does not free a seat that was booked again.
+- Cancelling an unknown booking returns 404.
+- A blank user name returns 422.
+
+**Result:** 5 out of 5 tests passed.
+
 ## 4. Node Failure and Recovery Test
 
 The three-node CockroachDB cluster was tested by stopping one node while the application was running.
