@@ -1,0 +1,42 @@
+Mixed Read/Write Load Test Results
+
+Script: tests/load_test.py
+Cluster: 3 CockroachDB v23.1.28 nodes behind HAProxy
+Workload: about 70% reads (GET /events, GET /events/{id}/seats),
+          about 30% booking writes (POST /bookings, one seat each)
+
+Test 1: python tests/load_test.py --requests 1000 --workers 50
+
+Requests: 1000  (reads 670, booking writes 330)  workers: 50
+Elapsed: 5.98 s   Throughput: 167.3 req/s
+ read latency ms: avg 288.0  p95 446.1  max 958.4
+write latency ms: avg 292.4  p95 353.3  max 383.2
+Status codes: {('write', 201): 330, ('read', 200): 670}
+Retries during run: {'serialization_retries': 100, 'connection_retries': 0, 'gave_up': 0}
+Per node (SQL queries handled during the run, open SQL connections, leaseholders):
+  nodes reachable: [1, 2, 3] of 3
+  node 1:   2017 queries (33.9%)   connections 7   leaseholders 23
+  node 2:   2121 queries (35.6%)   connections 7   leaseholders 27
+  node 3:   1812 queries (30.5%)   connections 6   leaseholders 19
+
+Test 2: python tests/load_test.py --requests 3000 --workers 100
+
+Requests: 3000  (reads 2086, booking writes 914)  workers: 100
+Elapsed: 26.82 s   Throughput: 111.8 req/s
+ read latency ms: avg 877.6  p95 1153.9  max 1700.1
+write latency ms: avg 870.0  p95 1049.1  max 1169.6
+Status codes: {('write', 201): 914, ('read', 200): 2086}
+Retries during run: {'serialization_retries': 357, 'connection_retries': 0, 'gave_up': 0}
+Per node (SQL queries handled during the run, open SQL connections, leaseholders):
+  nodes reachable: [1, 2, 3] of 3
+  node 1:   5804 queries (33.1%)   connections 7   leaseholders 23
+  node 2:   6130 queries (34.9%)   connections 7   leaseholders 27
+  node 3:   5608 queries (32.0%)   connections 6   leaseholders 19
+
+Notes:
+- All requests succeeded in both runs (0 failed, 0 gave up).
+- Serialization retries happened under concurrent writes and were all
+  retried successfully by the retry helper.
+- SQL queries were spread across all three nodes (about 30-36% each).
+- Throughput was lower at 100 workers than at 50; the API pool has 20
+  connections, which may be the limit (not measured).

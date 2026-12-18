@@ -1,7 +1,7 @@
 """Business errors. The API layer turns each one into an HTTP status code.
 
-These are NOT in db.RETRYABLE, so run_transaction() will not retry them:
-it rolls the transaction back and re-raises them immediately.
+The retry helper (reliability/retry.py) does not retry these: it rolls the
+transaction back and re-raises them immediately.
 """
 
 
@@ -27,7 +27,3 @@ class SeatUnavailable(Conflict):
 
 class AlreadyExists(Conflict):
     """Duplicate unique value (e.g. e-mail already registered)."""
-
-
-class BookingNotActive(Conflict):
-    """Booking was already cancelled."""

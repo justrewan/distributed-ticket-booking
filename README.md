@@ -92,7 +92,7 @@ The database uses primary keys, foreign keys, unique constraints, check constrai
 ### Step 1: Clone the Repository
 
 ```bash
-git clone <https://github.com/justrewan/distributed-ticket-booking>
+git clone https://github.com/justrewan/distributed-ticket-booking
 cd distributed-ticket-booking
 ```
 
@@ -110,27 +110,55 @@ docker compose ps
 
 The cluster consists of three CockroachDB nodes and an HAProxy service.
 
-### Step 3: Start the Backend
+### Step 3: Create the Database
 
-Open a terminal and navigate to the application directory:
+Create the `ticket_booking` database, then load the schema and the sample data.
+
+PowerShell:
+
+```powershell
+docker compose exec roach1 ./cockroach sql --insecure -e "CREATE DATABASE IF NOT EXISTS ticket_booking;"
+Get-Content db/schema.sql | docker compose exec -T roach1 ./cockroach sql --insecure --database=ticket_booking
+Get-Content db/seed.sql | docker compose exec -T roach1 ./cockroach sql --insecure --database=ticket_booking
+```
+
+Bash:
 
 ```bash
+docker compose exec roach1 ./cockroach sql --insecure -e "CREATE DATABASE IF NOT EXISTS ticket_booking;"
+docker compose exec -T roach1 ./cockroach sql --insecure --database=ticket_booking < db/schema.sql
+docker compose exec -T roach1 ./cockroach sql --insecure --database=ticket_booking < db/seed.sql
+```
+
+### Step 4: Install Dependencies and Start the Backend
+
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate    Linux/macOS: source .venv/bin/activate
+pip install -r app/requirements.txt
 cd app
+uvicorn api:app --port 8000
 ```
 
-Activate the virtual environment if one has been created, then start the API:
+The API connects to `postgresql://root@localhost:26257/ticket_booking?sslmode=disable` (HAProxy) by default. Set `DATABASE_URL` to use a different address.
+
+### Step 5: Run the Tests
+
+Open a second terminal in the project root (the API from Step 4 keeps running in the first), activate the virtual environment again, and run:
 
 ```bash
-uvicorn api:app --reload --port 8000
+pytest tests -v
+python tests/load_test.py --requests 1000 --workers 50   # needs the API running
+python -m tests.failover_demo                             # Ctrl+C to stop
 ```
 
-### Step 4: Access the API Documentation
+### Step 6: Access the API Documentation
 
 Open the interactive Swagger documentation:
 
 http://127.0.0.1:8000/docs
 
-### Step 5: Access Monitoring Interfaces
+### Step 7: Access Monitoring Interfaces
 
 | Service | URL |
 |---|---|
@@ -153,7 +181,7 @@ Main operations include:
 - `POST /bookings` – Create a booking.
 - `GET /bookings/{booking_id}` – Retrieve booking details.
 - `GET /users/{user_id}/bookings` – Retrieve a user's bookings.
-- `DELETE /bookings/{booking_id}` – Cancel a booking.
+- `DELETE /bookings/{booking_id}` – Cancel a booking. Cancelling an already-cancelled booking returns it again, so repeated cancels are safe.
 
 For the complete request parameters, response formats, and available endpoints, refer to the Swagger documentation.
 
@@ -161,9 +189,7 @@ For the complete request parameters, response formats, and available endpoints, 
 
 ### Transaction Retry
 
-The system implements a retry mechanism to handle transaction serialization failures.
-
-The retry mechanism uses a limited number of attempts and backoff between retries.
+Every API route runs its transaction through one retry helper (`app/reliability/retry.py`). It retries serialization failures (SQLSTATE 40001) and connection errors with a limited number of attempts and exponential backoff with jitter. Retry counts are available at `GET /reliability/retry-stats`.
 
 ### Idempotency
 
@@ -179,9 +205,11 @@ The booking process uses database transactions and database constraints to preve
 
 ### Node Failure and Recovery
 
-The system was tested by stopping one database node while the application was running.
+The system was tested by killing one database node (`docker compose kill`, like a crash) while the application was running, and in an earlier run by stopping it gracefully.
 
-The application successfully continued handling read requests through the remaining cluster nodes. The stopped node was subsequently restarted and recovered.
+The application continued handling both reads and booking writes through the remaining nodes. When the node behind one of the app's connections died, the connection pool replaced it through HAProxy. In the graceful-stop run, a write whose outcome was unknown was retried without creating a duplicate (thanks to the idempotency key). The node was restarted and rejoined the cluster.
+
+Evidence: `docs/results/failover_results.txt` (reads) and `docs/results/failover_write_results.txt` (writes).
 
 ## 9. Testing and Performance
 
@@ -199,7 +227,7 @@ Automated tests were implemented using Pytest.
 
 ### Idempotency Tests
 
-The idempotency test suite verified duplicate request handling, key reuse with different request bodies, and required-key validation.
+The idempotency test suite verified duplicate request handling, key reuse with a different request body, separate keys and users, and ten parallel requests with one key.
 
 **Result:** 5 tests passed.
 
@@ -209,9 +237,24 @@ The retry test suite verified retry behavior after serialization failures, maxim
 
 **Result:** 3 tests passed.
 
+### API Tests
+
+`tests/test_api.py` runs the API in-process and checks: 404 for a booking by an unknown user, 200 for a repeated cancel, a late repeated cancel not freeing a re-booked seat, 404 for an unknown booking, and 422 for a blank name.
+
+**Result:** 5 tests passed.
+
 ### Load Testing
 
-Read-only `GET /events` load tests were performed.
+Mixed read/write load test (`tests/load_test.py`): about 70% reads and 30% `POST /bookings`.
+
+| Requests | Concurrent Workers | Successful Requests | Throughput | SQL queries per node (1 / 2 / 3) |
+|---:|---:|---:|---:|---|
+| 1000 | 50 | 1000 | 167.3 req/sec | 33.9% / 35.6% / 30.5% |
+| 3000 | 100 | 3000 | 111.8 req/sec | 33.1% / 34.9% / 32.0% |
+
+All three nodes handled a similar share of the queries. Serialization retries happened under concurrent writes and all succeeded (0 gave up). Evidence: `docs/results/load_test_mixed_results.txt`.
+
+Earlier read-only `GET /events` load tests:
 
 | Requests | Concurrent Workers | Successful Requests | Throughput |
 |---:|---:|---:|---:|
@@ -238,7 +281,7 @@ The cluster monitoring results showed:
 - 0 unavailable ranges.
 - 67 total ranges at the time of observation.
 
-**Note:** The load tests measured read-request performance. They were not a high-volume booking-write throughput benchmark. The node failure test verified continued read operations during the outage, not booking writes.
+**Note:** All tests ran on one machine with Docker, so the numbers show relative behaviour, not production throughput.
 
 ## 10. Project Structure
 
@@ -246,45 +289,50 @@ The cluster monitoring results showed:
 distributed-ticket-booking/
 │
 ├── app/
-│   ├── api.py
+│   ├── api.py                  REST routes and error mapping
+│   ├── db.py                   connection pool + run_transaction()
+│   ├── requirements.txt
+│   ├── services/               business logic (users, events, bookings)
 │   └── reliability/
-│       ├── retry.py
-│       └── idempotency.py
+│       ├── retry.py            retry on serialization/connection errors
+│       ├── idempotency.py      Idempotency-Key handling
+│       └── failover.py         connection pool used by the tests
 │
 ├── db/
 │   ├── schema.sql
+│   ├── seed.sql
 │   └── erd.png
 │
 ├── docs/
 │   ├── cluster-setup.md
 │   ├── testing-report.md
+│   ├── results/                recorded test output
 │   └── screenshots/
 │
+├── haproxy/
+│   └── haproxy.cfg
+│
 ├── tests/
+│   ├── test_api.py
 │   ├── test_booking_concurrency.py
+│   ├── test_idempotency.py
 │   ├── test_retry.py
-│   ├── concurrency_results.txt
-│   ├── retry_results.txt
-│   ├── idempotency_results.txt
-│   ├── load_test_results.txt
-│   ├── failover_results.txt
-│   └── booking_http_results.txt
+│   ├── load_test.py
+│   └── failover_demo.py
 │
 └── docker-compose.yml
 ```
-
-*The structure above highlights the main project files. Other application modules and configuration files may also exist.*
 
 ## 11. Team Members
 
 | Name | Responsibility |
 |---|---|
-| [Kenzie Amgad Fahmy] | [Database Architect] |
-| [Rewan Mahmoud Mohamed] | [Distributed DB] |
-| [Shehab Tharwat] | [Backend] |
-| [Shahd Mohamed Nasr] | [Transaction & Reliability] |
-| [Samaa Shaban] | [Testing and Performance ]|
-| [Mohamed Hisham] | [Integration, GitHub & Report]|
+| Kenzie Amgad Fahmy | Database Architect |
+| Rewan Mahmoud Mohamed | Distributed DB |
+| Shehab Tharwat | Backend |
+| Shahd Mohamed Nasr | Transaction & Reliability |
+| Samaa Shaban | Testing and Performance |
+| Mohamed Hesham | Integration, GitHub & Report |
 
 ## 12. Conclusion
 

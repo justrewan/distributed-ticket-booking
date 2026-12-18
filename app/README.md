@@ -1,4 +1,4 @@
-# Backend (Member 3)
+# Backend
 
 REST API built with FastAPI + psycopg 3, talking to CockroachDB through HAProxy.
 
@@ -34,12 +34,14 @@ Open http://localhost:8000/docs to try every endpoint from the browser.
 | GET | /events/{id} | one event |
 | POST | /events/{id}/seats | add seats `{seat_numbers: [...]}` |
 | GET | /events/{id}/seats?status=available | list seats |
-| POST | /bookings | book a seat `{user_id, seat_id}` (optional `Idempotency-Key` header) |
+| POST | /bookings | book a seat `{user_id, seat_id}` (requires an `Idempotency-Key` header) |
 | GET | /bookings/{id} | one booking |
-| DELETE | /bookings/{id} | cancel booking (frees the seat) |
+| DELETE | /bookings/{id} | cancel booking (frees the seat; cancelling again returns the same booking) |
+| GET | /reliability/retry-stats | retry counters |
 
-Errors: 404 not found, 409 conflict (seat already booked / duplicate email / already cancelled),
-422 invalid input, 503 database unavailable.
+Errors: 400 missing Idempotency-Key, 404 not found, 409 conflict (seat already booked /
+duplicate email / same Idempotency-Key with a different body / other constraint violation),
+422 invalid input (including blank names that fail a CHECK constraint), 503 database unavailable.
 
 ## Tables and columns the backend expects (must match db/schema.sql)
 
@@ -53,6 +55,6 @@ Recommended: a unique partial index on `bookings(seat_id) WHERE status = 'CONFIR
 
 ## Code layout
 
-- `db.py` – connection pool + `run_transaction()` (provided by the course)
+- `db.py` – connection pool + `run_transaction()` (retries via `reliability/retry.py`)
 - `api.py` – routes and error mapping
 - `services/` – business logic; each function takes `conn` and runs inside `run_transaction`

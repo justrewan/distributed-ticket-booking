@@ -7,7 +7,10 @@ load_dotenv()  # reads the .env file into environment variables
 
 
 def create_pool(conninfo=None, min_size=2, max_size=10):
-    conninfo = conninfo or os.environ["DATABASE_URL"]
+    conninfo = conninfo or os.getenv(
+        "DATABASE_URL",
+        "postgresql://root@localhost:26257/ticket_booking?sslmode=disable",
+    )
     pool = ConnectionPool(
         conninfo,
         min_size=min_size,

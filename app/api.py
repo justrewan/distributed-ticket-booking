@@ -50,6 +50,17 @@ async def app_error_handler(request: Request, exc: AppError):
     )
 
 
+@app.exception_handler(psycopg.errors.IntegrityError)
+async def integrity_error_handler(request: Request, exc: psycopg.errors.IntegrityError):
+    # Constraint violations are bad requests, not outages.
+    if isinstance(exc, (psycopg.errors.CheckViolation, psycopg.errors.NotNullViolation)):
+        return JSONResponse(status_code=422, content={"error": "invalid data"})
+    return JSONResponse(
+        status_code=409,
+        content={"error": "request conflicts with existing data"},
+    )
+
+
 @app.exception_handler(psycopg.Error)
 async def db_error_handler(request: Request, exc: psycopg.Error):
     return JSONResponse(
@@ -195,6 +206,10 @@ def create_booking(
 ):
     payload = body.model_dump(mode="json")
 
+    # Check the user first: the idempotency key row has a foreign key to
+    # users, so an unknown user would otherwise fail as a DB error.
+    db.run_transaction(lambda c: user_service.get_user(c, body.user_id))
+
     result = execute_idempotent(
         db.pool,
         body.user_id,
@@ -204,7 +219,6 @@ def create_booking(
             conn,
             body.user_id,
             body.seat_id,
-            idempotency_key,
         ),
     )
 

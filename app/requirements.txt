@@ -2,3 +2,6 @@ psycopg[binary,pool]
 requests
 fastapi
 uvicorn[standard]
+python-dotenv
+pytest
+httpx2

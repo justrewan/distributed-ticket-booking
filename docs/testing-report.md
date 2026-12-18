@@ -22,7 +22,7 @@ Concurrent booking tests were performed to verify that multiple users attempting
 
 Serialization retries were triggered during concurrent transactions, and no transaction gave up.
 
-Evidence: `../tests/concurrency_results.txt`
+Evidence: `results/concurrency_results.txt`
 
 ## 2. Idempotency Tests
 
@@ -36,7 +36,7 @@ Five tests were performed to verify reliable request handling.
 
 **Result:** 5 out of 5 tests passed.
 
-Evidence: `../tests/idempotency_results.txt`
+Evidence: `results/idempotency_results.txt`
 
 ## 3. Transaction Retry Tests
 
@@ -48,7 +48,19 @@ Three unit tests verified the retry mechanism:
 
 **Result:** 3 out of 3 tests passed.
 
-Evidence: `../tests/retry_results.txt`
+Evidence: `results/retry_results.txt`
+
+### API Error Handling Tests
+
+Five tests in `tests/test_api.py` run the API in-process:
+
+- A booking by an unknown user returns 404.
+- Cancelling a booking twice returns 200 both times.
+- A late repeated cancel does not free a seat that was booked again.
+- Cancelling an unknown booking returns 404.
+- A blank user name returns 422.
+
+**Result:** 5 out of 5 tests passed.
 
 ## 4. Node Failure and Recovery Test
 
@@ -66,9 +78,19 @@ The three-node CockroachDB cluster was tested by stopping one node while the app
 
 **Result:** The application continued serving health checks and read requests during the tested node failure.
 
-**Note:** Booking write operations during the node outage were not verified.
+Evidence: `results/failover_results.txt`
 
-Evidence: `../tests/failover_results.txt`
+### Writes During Node Failure
+
+Two more runs took roach3 down while writes were running: one with `docker compose kill` (SIGKILL, like a crash; exit code 137) and one with a graceful `docker compose stop`.
+
+- `tests/failover_demo.py` sent one idempotent write every 0.5 s: 287 of 287 succeeded in the kill run and 271 of 271 in the stop run, with no duplicates (rows = distinct requests in both).
+- roach3 was one of the nodes the demo was connected to. Its connection was replaced through HAProxy, and the next write went to another node.
+- In the stop run, one write had an unknown outcome (`StatementCompletionUnknown`). It was retried, and the idempotency key prevented a duplicate. The demo needed no retries in the kill run.
+- 500 HTTP requests (including `POST /bookings`) sent to the API while roach3 was down all succeeded, in both runs.
+- roach3 rejoined automatically after it was started again.
+
+Evidence: `results/failover_write_results.txt`
 
 ## 5. HTTP Load Testing
 
@@ -88,7 +110,24 @@ The GET /events endpoint was tested using concurrent HTTP requests.
 
 **Note:** These are read-only HTTP load tests and do not represent booking write throughput.
 
-Evidence: `../tests/load_test_results.txt`
+Evidence: `results/load_test_results.txt`
+
+### Mixed Read/Write Load Test
+
+`tests/load_test.py` sent about 70% reads and 30% `POST /bookings`, and read each node's SQL query counter before and after the run.
+
+| Metric | Test 1 | Test 2 |
+|---|---:|---:|
+| Requests | 1000 | 3000 |
+| Concurrent Workers | 50 | 100 |
+| Successful | 1000 | 3000 |
+| Throughput (req/sec) | 167.3 | 111.8 |
+| SQL queries on node 1 / 2 / 3 | 33.9% / 35.6% / 30.5% | 33.1% / 34.9% / 32.0% |
+| Serialization retries (all succeeded) | 100 | 357 |
+
+**Result:** All requests succeeded, and all three nodes handled a similar share of the SQL queries.
+
+Evidence: `results/load_test_mixed_results.txt`
 
 ## 6. Concurrent HTTP Booking Test
 
@@ -105,7 +144,7 @@ The seat status was verified as BOOKED after the test, while seats A6–A9 remai
 
 **Result:** Only one request successfully booked the seat. No double booking occurred.
 
-Evidence: `../tests/booking_http_results.txt`
+Evidence: `results/booking_http_results.txt`
 
 ## 7. Cluster Monitoring
 
@@ -128,14 +167,16 @@ The HAProxy session counters were relatively close across the three nodes during
 
 Automated test results:
 
-- `tests/concurrency_results.txt`
-- `tests/idempotency_results.txt`
-- `tests/retry_results.txt`
-- `tests/load_test_results.txt`
-- `tests/failover_results.txt`
-- `tests/booking_http_results.txt`
+- `docs/results/concurrency_results.txt`
+- `docs/results/idempotency_results.txt`
+- `docs/results/retry_results.txt`
+- `docs/results/load_test_results.txt`
+- `docs/results/failover_results.txt`
+- `docs/results/failover_write_results.txt`
+- `docs/results/load_test_mixed_results.txt`
+- `docs/results/booking_http_results.txt`
 
-Cluster screenshots:
+Cluster screenshots (from the cluster test on Dec 6, which stopped roach3; see `cluster-setup.md` for its timeline):
 
 - `docs/screenshots/01-admin-ui-3-nodes-live.png`
 - `docs/screenshots/02-haproxy-3-servers-up.png`
@@ -151,9 +192,9 @@ Cluster screenshots:
 
 ## 9. Conclusion
 
-The testing process verified concurrent booking protection, idempotent request handling, transaction retry behavior, node failure recovery for read operations, and HTTP read performance.
+The testing process verified concurrent booking protection, idempotent request handling, transaction retry behavior, node failure recovery for both reads and writes, and HTTP performance under a mixed read/write load spread across all three nodes.
 
-All automated tests executed for concurrency, idempotency, and retry passed successfully.
+All automated tests executed for concurrency, idempotency, retry, and the API error handling (`tests/test_api.py`) passed successfully.
 
 The system also successfully handled concurrent attempts to book the same seat without double booking.
 

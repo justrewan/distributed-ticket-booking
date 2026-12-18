@@ -1,0 +1,12 @@
+============================= test session starts =============================
+platform win32 -- Python 3.14.3, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\Rewan\Documents\distributed-ticket-booking\venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\Rewan\Documents\distributed-ticket-booking
+plugins: anyio-4.16.0
+collecting ... collected 3 items
+
+tests/test_retry.py::test_retries_then_succeeds PASSED
+tests/test_retry.py::test_gives_up_after_max_retries PASSED
+tests/test_retry.py::test_other_errors_are_not_retried PASSED
+
+============================== 3 passed in 0.47s ==============================

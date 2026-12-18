@@ -1,0 +1,15 @@
+============================= test session starts =============================
+platform win32 -- Python 3.14.3, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\Rewan\Documents\distributed-ticket-booking\venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\Rewan\Documents\distributed-ticket-booking
+plugins: anyio-4.16.0
+collecting ... collected 3 items
+
+tests/test_booking_concurrency.py::test_20_users_same_seat_only_one_wins results: {'booked': 1, 'taken': 19} | retry stats: {'serialization_retries': 2, 'connection_retries': 0, 'gave_up': 0}
+PASSED
+tests/test_booking_concurrency.py::test_same_request_retried_10_times_books_once retry stats: {'serialization_retries': 2, 'connection_retries': 0, 'gave_up': 0}
+PASSED
+tests/test_booking_concurrency.py::test_20_users_5_seats_no_double_booking results: {'booked': 5, 'taken': 15} | retry stats: {'serialization_retries': 3, 'connection_retries': 0, 'gave_up': 0}
+PASSED
+
+============================== 3 passed in 1.10s ==============================

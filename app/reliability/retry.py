@@ -34,7 +34,7 @@ class RetryStats:
 stats = RetryStats()
 
 
-def run_transaction(pool, op, *, max_retries=6, base_delay=0.05, max_delay=2.0):
+def run_transaction(pool, op, *, max_retries=9, base_delay=0.05, max_delay=2.0):
     """
     Runs op(conn) inside ONE transaction.
     - commit succeeds      -> returns op's result
